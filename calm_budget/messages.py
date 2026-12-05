@@ -9,7 +9,9 @@ The wording here is a DRAFT for the person to approve or change.
 
 from __future__ import annotations
 
-from .food import FoodStatus
+import datetime as dt
+
+from .food import FoodStatus, Week
 from .guard import Guard, allowed_numbers
 from .money import Agorot, fmt
 from .timeline import TimelinePoint
@@ -17,8 +19,7 @@ from .timeline import TimelinePoint
 _GUARD = Guard()
 
 
-def _week_label(s: FoodStatus) -> tuple[str, list[int]]:
-    w = s.week
+def week_label(w: Week) -> tuple[str, list[int]]:
     if w.start == w.end:
         return f"{w.start.day}/{w.start.month}", [w.start.day, w.start.month]
     return (
@@ -28,7 +29,7 @@ def _week_label(s: FoodStatus) -> tuple[str, list[int]]:
 
 
 def sunday_food_snapshot(s: FoodStatus, monthly: Agorot) -> str:
-    label, date_parts = _week_label(s)
+    label, date_parts = week_label(s.week)
     amounts = [s.available_this_week, s.left_month, s.spent_this_week, monthly]
     others: list[int] = [*date_parts, s.week.days, s.week.end.month, s.week.end.year]
     if s.available_this_week > 0:
@@ -81,3 +82,45 @@ def timeline_reply(p: TimelinePoint) -> str:
     text = f"{head}{tail} החישוב שלי."
     _GUARD.check(text, allowed_numbers(amounts))
     return text
+
+
+def month_opening(
+    year: int,
+    month: int,
+    variable: Agorot,
+    food_monthly: Agorot,
+    food_daily: Agorot,
+    first_week_label: str,
+    first_week_parts: list[int],
+    first_week: Agorot,
+    fund_name: str,
+    fund_balance: Agorot,
+) -> str:
+    """1st of the month: one number on top (what can be spent), then the frame."""
+    text = "\n".join(
+        [
+            f"אפשר להוציא החודש על משתנות: {fmt(variable)}",
+            f"חודש {month} נפתח.",
+            f"אוכל ובית: {fmt(food_monthly)} לחודש, {fmt(food_daily)} ליום.",
+            f"שבוע ראשון ({first_week_label}): {fmt(first_week)}.",
+            f"{fund_name} יש עכשיו {fmt(fund_balance)}.",
+            "החישוב שלי.",
+        ]
+    )
+    _GUARD.check(
+        text,
+        allowed_numbers(
+            [variable, food_monthly, food_daily, first_week, fund_balance],
+            [month, year, *first_week_parts],
+        ),
+    )
+    return text
+
+
+def freshness_line(data_until: dt.date | None, today: dt.date) -> str:
+    """A calm line when bank data is missing or more than a day old; else empty."""
+    if data_until is None:
+        return "עוד אין נתונים מהבנק, אז זה לפי התוכנית בלבד."
+    if (today - data_until).days > 1:
+        return f"הנתונים עד {data_until.day}/{data_until.month}."
+    return ""
