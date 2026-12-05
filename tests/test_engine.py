@@ -247,7 +247,7 @@ def test_sunday_snapshot_passes_guard_and_starts_with_the_number():
     text = sunday_food_snapshot(s, 124000)
     first = text.splitlines()[0]
     assert "330 ₪" in first
-    assert "6–12/12" in text and text.endswith("החישוב שלי.")
+    assert "מ-6/12 עד 12/12" in text and text.endswith("החישוב שלי.")
 
 
 def test_snapshot_when_week_is_already_used_stays_calm():

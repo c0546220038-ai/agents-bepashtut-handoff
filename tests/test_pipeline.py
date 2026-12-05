@@ -143,7 +143,7 @@ def test_no_bank_data_yet_says_plan_only(tmp_path):
         "fund": {"name": "בקרן", "monthly_deposit": "300", "start": "2026-12"},
     }), encoding="utf-8")
     out = run(tmp_path, "snapshot", "--today", "2026-12-06").stdout.strip()
-    assert out == "התקציב לאוכל ובית לשבוע הזה: 280 ₪\nהשבוע: 6–12/12, 7 ימים.\nעוד אין נתונים מהבנק, אז זה לפי התוכנית בלבד.\nהחישוב שלי."
+    assert out == "התקציב לאוכל ובית לשבוע הזה: 280 ₪\nהשבוע: מ-6/12 עד 12/12, 7 ימים.\nעוד אין נתונים מהבנק, אז זה לפי התוכנית בלבד.\nהחישוב שלי."
 
 
 # ---------- bank connection and the one-question rule ----------

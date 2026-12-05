@@ -22,9 +22,11 @@ _GUARD = Guard()
 def week_label(w: Week) -> tuple[str, list[int]]:
     if w.start == w.end:
         return f"{w.start.day}/{w.start.month}", [w.start.day, w.start.month]
+    # Two whole dates joined by Hebrew words: a range such as "6–12/12" shows
+    # reversed on a right-to-left screen.
     return (
-        f"{w.start.day}–{w.end.day}/{w.end.month}",
-        [w.start.day, w.end.day, w.end.month],
+        f"מ-{w.start.day}/{w.start.month} עד {w.end.day}/{w.end.month}",
+        [w.start.day, w.start.month, w.end.day, w.end.month],
     )
 
 
