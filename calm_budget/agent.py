@@ -22,7 +22,7 @@ from .categorize import Categorizer, Category, one_question, totals
 from .food import daily_amount, food_status, week_for, weekly_plan
 from .fund import Fund, Withdrawal
 from .messages import (
-    freshness_line, fund_reply, month_opening, plan_only_snapshot, sunday_food_snapshot, timeline_reply, week_label,
+    connection_line, freshness_line, fund_reply, month_opening, plan_only_snapshot, sunday_food_snapshot, timeline_reply, week_label,
 )
 from .money import fmt, to_agorot
 from .timeline import Purchase, monthly_timeline
@@ -47,6 +47,10 @@ class Paths:
     @property
     def rules(self) -> Path:
         return self.root / "state" / "rules.json"
+
+    @property
+    def scrape(self) -> Path:
+        return self.root / "state" / "scrape.json"
 
 
 def _read(path: Path, default):
@@ -79,6 +83,7 @@ class Agent:
         for r in reversed(_read(self.p.rules, [])):
             self.cat.learn(r["pattern"], Category(r["category"]), r.get("source"))
         self.records = store.load(self.p.data)
+        self.connection = _read(self.p.scrape, {}).get("result")
 
     # ---------- reading ----------
 
@@ -108,6 +113,7 @@ class Agent:
         n = fmt  # strings the model may quote, exactly as written
         return {
             "today": today.isoformat(),
+            "connection": self.connection,
             "data_until": until.isoformat() if until else None,
             "food": {
                 "monthly": n(self.plan.food_home, False),
@@ -136,26 +142,31 @@ class Agent:
 
     # ---------- scheduled messages ----------
 
+    def _with_lines(self, text: str, *lines: str) -> str:
+        return "\n".join([text, *(x for x in lines if x)])
+
     def sunday_snapshot(self, today: dt.date) -> str:
+        conn = connection_line(self.connection)
         if not self.records:
-            return plan_only_snapshot(week_for(weekly_plan(self.plan.food_home, today.year, today.month), today))
+            week = week_for(weekly_plan(self.plan.food_home, today.year, today.month), today)
+            return self._with_lines(plan_only_snapshot(week), conn)
         items = self._month_items(today)
         food = food_status(
             self.plan.food_home, today,
             [(c.txn.date, c.txn.amount) for c in items if c.category is Category.FOOD_HOME],
         )
         text = sunday_food_snapshot(food, self.plan.food_home)
-        extra = freshness_line(self._data_until(), today)
-        return f"{text}\n{extra}" if extra else text
+        return self._with_lines(text, freshness_line(self._data_until(), today), conn)
 
     def month_open(self, today: dt.date) -> str:
         first = weekly_plan(self.plan.food_home, today.year, today.month)[0]
         label, parts = week_label(first)
-        return month_opening(
+        text = month_opening(
             today.year, today.month, self.plan.variable, self.plan.food_home,
             daily_amount(self.plan.food_home, today.year, today.month),
             label, parts, first.planned, self.fund_name, self.fund.balance(today),
         )
+        return self._with_lines(text, connection_line(self.connection))
 
     # ---------- things the person tells the agent ----------
 

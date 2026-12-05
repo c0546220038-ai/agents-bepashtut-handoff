@@ -91,6 +91,7 @@ class Guard:
     no_opinion: tuple[str, ...] = NO_OPINION
     marker: str = "החישוב שלי"
     min_hebrew_share: float = 0.7
+    max_questions: int = 1
     extra_banned: list[str] = field(default_factory=list)
 
     def problems(self, text: str, allowed: set[str], quoted: Iterable[str] = ()) -> list[str]:
@@ -113,6 +114,8 @@ class Guard:
                 found.append(f"iron rule (no health opinions): {word}")
         if "!" in text:
             found.append("exclamation mark")
+        if folded.count("?") > self.max_questions:
+            found.append(f"more than {self.max_questions} question")
         heb, lat = len(HEBREW.findall(text)), len(LATIN.findall(text))
         if heb + lat and heb / (heb + lat) < self.min_hebrew_share:
             found.append("not mostly Hebrew")

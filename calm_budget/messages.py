@@ -126,6 +126,23 @@ def freshness_line(data_until: dt.date | None, today: dt.date) -> str:
     return ""
 
 
+CONNECTION_LINES = {
+    # The bank fetch paused itself after a login error. It resumes on its own
+    # once the password in the vault changes, so nothing here asks for action.
+    "login": "החיבור לבנק מושהה. כשהסיסמה בכספת תתעדכן, הוא ימשיך לבד.",
+    # The vault holds no complete set of details yet.
+    "setup": "החיבור לבנק מחכה לפרטים בכספת.",
+}
+
+
+def connection_line(result: str | None) -> str:
+    """One calm line about the bank connection, or empty when there is nothing to say."""
+    line = CONNECTION_LINES.get(result or "", "")
+    if line:
+        _GUARD.check(line, set())
+    return line
+
+
 def plan_only_snapshot(week: Week) -> str:
     """Sunday message before any bank data exists: the plan, said plainly."""
     label, parts = week_label(week)

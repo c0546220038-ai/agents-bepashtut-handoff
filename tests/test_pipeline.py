@@ -144,3 +144,41 @@ def test_no_bank_data_yet_says_plan_only(tmp_path):
     }), encoding="utf-8")
     out = run(tmp_path, "snapshot", "--today", "2026-12-06").stdout.strip()
     assert out == "התקציב לאוכל ובית לשבוע הזה: 280 ₪\nהשבוע: 6–12/12, 7 ימים.\nעוד אין נתונים מהבנק, אז זה לפי התוכנית בלבד.\nהחישוב שלי."
+
+
+# ---------- bank connection and the one-question rule ----------
+
+def test_login_pause_adds_one_calm_line(root):
+    (root / "state").mkdir(exist_ok=True)
+    (root / "state" / "scrape.json").write_text('{"result": "login", "at": "2026-12-06T04:05+00:00"}')
+    out = run(root, "snapshot", "--today", "2026-12-06").stdout.strip()
+    assert out.splitlines()[0] == "אפשר להוציא השבוע על אוכל ובית: 330 ₪"
+    assert out.endswith("החיבור לבנק מושהה. כשהסיסמה בכספת תתעדכן, הוא ימשיך לבד.")
+    assert json.loads(run(root, "status", "--today", "2026-12-06").stdout)["connection"] == "login"
+
+
+def test_setup_line_before_any_data(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "state").mkdir()
+    (tmp_path / "config" / "budget.json").write_text(json.dumps({
+        "plan": {"income": "5,000", "fixed": "3,000", "food_home": "1,240", "savings": "0", "variable": "760"},
+        "fund": {"name": "בקרן", "monthly_deposit": "300", "start": "2026-12"},
+    }), encoding="utf-8")
+    (tmp_path / "state" / "scrape.json").write_text('{"result": "setup"}')
+    out = run(tmp_path, "month-open", "--today", "2027-01-01").stdout.strip()
+    assert out.endswith("החישוב שלי.\nהחיבור לבנק מחכה לפרטים בכספת.")
+
+
+def test_ok_or_unknown_results_add_nothing(root):
+    (root / "state").mkdir(exist_ok=True)
+    for result in ("ok", "error", "vault"):
+        (root / "state" / "scrape.json").write_text(json.dumps({"result": result}))
+        out = run(root, "snapshot", "--today", "2026-12-06").stdout
+        assert "החיבור" not in out
+
+
+def test_check_allows_one_question_only(root):
+    one = run(root, "check", "--today", "2026-12-06", stdin="לאיזה תקציב שייכת הקנייה הזאת?")
+    two = run(root, "check", "--today", "2026-12-06", stdin="מה קנית? ואיפה?")
+    assert one.returncode == 0
+    assert two.returncode == 1 and "question" in two.stdout
