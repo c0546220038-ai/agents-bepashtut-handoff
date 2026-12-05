@@ -13,7 +13,9 @@ Two choices are parameters until the person confirms them (see docs):
   is how long that purchase lasted). "new" divides the new purchase's amount.
   When the price stays the same, both give the same result.
 - days_per_month: a fixed month length, not the calendar month's days.
-  Default 30.4375 (365.25 / 12).
+  Default 30, so a purchase that lasted exactly 30 days shows its own price
+  (300 over 30 days = 300 a month) and anyone can check it by hand.
+  30.4375 (365.25 / 12) is the precise alternative.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from typing import Iterable, Literal
 
 from .money import Agorot, round_fraction
 
-DEFAULT_DAYS_PER_MONTH = Decimal("30.4375")
+DEFAULT_DAYS_PER_MONTH = Decimal(30)
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@
   "funds": [
     {"name": "בקרן", "monthly_deposit": "300", "start": "2026-12"}
   ],
-  "timeline": {"basis": "previous", "days_per_month": "30.4375"},
+  "timeline": {"basis": "previous", "days_per_month": "30"},
   "schedule": {
     "timezone": "Asia/Jerusalem",
     "food_snapshot": "SUN 09:00",

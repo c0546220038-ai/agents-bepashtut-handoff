@@ -270,3 +270,8 @@ def test_fund_and_timeline_replies():
         days_per_month=Decimal(30),
     )
     assert timeline_reply(pts[1]) == "מחיר חודשי ממוצע: 152.54 ₪. פחות ב-147.46 ₪ מהקודם. החישוב שלי."
+
+
+def test_timeline_default_month_is_30_days():
+    pts = monthly_timeline([Purchase(D(2027, 1, 1), 30000), Purchase(D(2027, 1, 31), 30000)])
+    assert pts[0].monthly_average == 30000
