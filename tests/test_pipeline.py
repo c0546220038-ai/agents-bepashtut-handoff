@@ -182,3 +182,10 @@ def test_check_allows_one_question_only(root):
     two = run(root, "check", "--today", "2026-12-06", stdin="מה קנית? ואיפה?")
     assert one.returncode == 0
     assert two.returncode == 1 and "question" in two.stdout
+
+
+def test_app_view_has_status_and_the_weeks_message(root):
+    view = json.loads(run(root, "app", "--today", "2026-12-06").stdout)
+    assert view["food"]["left_this_week"] == "330"
+    assert view["message"].splitlines()[0] == "אפשר להוציא השבוע על אוכל ובית: 330 ₪"
+    assert view["fund"]["balance"] == "300"

@@ -6,6 +6,10 @@
     python -m calm_budget --root PATH withdraw AMOUNT [--item NAME] [--today ...]
     python -m calm_budget --root PATH learn PATTERN CATEGORY [--source discount|max]
     python -m calm_budget --root PATH check [--allow N ...] [--quoted TEXT ...] < message.txt
+    python -m calm_budget --root PATH app [--today ...]
+
+`app` prints what the app's home screen shows: the status, plus the week's
+message exactly as the engine words it.
 
 `check` exits 0 and prints OK when a free-form reply may be sent, or exits 1
 and lists what to rewrite. Numbers allowed: those in today's status, plus any
@@ -35,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", type=Path, default=Path("."))
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("ingest"); s.add_argument("dir", type=Path)
-    for name in ("status", "snapshot", "month-open"):
+    for name in ("status", "snapshot", "month-open", "app"):
         s = sub.add_parser(name); s.add_argument("--today")
     s = sub.add_parser("withdraw"); s.add_argument("amount"); s.add_argument("--item", default=""); s.add_argument("--today")
     s = sub.add_parser("learn"); s.add_argument("pattern"); s.add_argument("category"); s.add_argument("--source")
@@ -50,6 +54,11 @@ def main(argv: list[str] | None = None) -> int:
     agent = Agent(a.root)
     if a.cmd == "status":
         print(json.dumps(agent.status(_today(a.today)), ensure_ascii=False, indent=1))
+    elif a.cmd == "app":
+        today = _today(a.today)
+        view = agent.status(today)
+        view["message"] = agent.sunday_snapshot(today)
+        print(json.dumps(view, ensure_ascii=False, indent=1, sort_keys=True))
     elif a.cmd == "snapshot":
         print(agent.sunday_snapshot(_today(a.today)))
     elif a.cmd == "month-open":
