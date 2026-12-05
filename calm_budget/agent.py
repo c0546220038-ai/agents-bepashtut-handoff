@@ -19,9 +19,11 @@ from pathlib import Path
 from . import store
 from .budget import BudgetPlan, variable_left
 from .categorize import Categorizer, Category, one_question, totals
-from .food import daily_amount, food_status, weekly_plan
+from .food import daily_amount, food_status, week_for, weekly_plan
 from .fund import Fund, Withdrawal
-from .messages import freshness_line, fund_reply, month_opening, sunday_food_snapshot, timeline_reply, week_label
+from .messages import (
+    freshness_line, fund_reply, month_opening, plan_only_snapshot, sunday_food_snapshot, timeline_reply, week_label,
+)
 from .money import fmt, to_agorot
 from .timeline import Purchase, monthly_timeline
 
@@ -135,6 +137,8 @@ class Agent:
     # ---------- scheduled messages ----------
 
     def sunday_snapshot(self, today: dt.date) -> str:
+        if not self.records:
+            return plan_only_snapshot(week_for(weekly_plan(self.plan.food_home, today.year, today.month), today))
         items = self._month_items(today)
         food = food_status(
             self.plan.food_home, today,

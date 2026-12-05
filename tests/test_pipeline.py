@@ -134,3 +134,13 @@ def test_freshness_line_when_data_is_old(root):
 def test_records_hold_no_raw_bank_fields(root):
     rec = load(root / "data" / "transactions.json")[0]
     assert set(rec) == {"uid", "date", "description", "amount", "source", "account", "status", "installment", "scraped_at"}
+
+
+def test_no_bank_data_yet_says_plan_only(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "budget.json").write_text(json.dumps({
+        "plan": {"income": "5,000", "fixed": "3,000", "food_home": "1,240", "savings": "0", "variable": "760"},
+        "fund": {"name": "בקרן", "monthly_deposit": "300", "start": "2026-12"},
+    }), encoding="utf-8")
+    out = run(tmp_path, "snapshot", "--today", "2026-12-06").stdout.strip()
+    assert out == "התקציב לאוכל ובית לשבוע הזה: 280 ₪\nהשבוע: 6–12/12, 7 ימים.\nעוד אין נתונים מהבנק, אז זה לפי התוכנית בלבד.\nהחישוב שלי."

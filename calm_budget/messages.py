@@ -124,3 +124,16 @@ def freshness_line(data_until: dt.date | None, today: dt.date) -> str:
     if (today - data_until).days > 1:
         return f"הנתונים עד {data_until.day}/{data_until.month}."
     return ""
+
+
+def plan_only_snapshot(week: Week) -> str:
+    """Sunday message before any bank data exists: the plan, said plainly."""
+    label, parts = week_label(week)
+    text = "\n".join([
+        f"התקציב לאוכל ובית לשבוע הזה: {fmt(week.planned)}",
+        f"השבוע: {label}, {week.days} ימים.",
+        "עוד אין נתונים מהבנק, אז זה לפי התוכנית בלבד.",
+        "החישוב שלי.",
+    ])
+    _GUARD.check(text, allowed_numbers([week.planned], [*parts, week.days]))
+    return text
