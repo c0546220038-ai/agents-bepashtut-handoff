@@ -275,3 +275,45 @@ def test_fund_and_timeline_replies():
 def test_timeline_default_month_is_30_days():
     pts = monthly_timeline([Purchase(D(2027, 1, 1), 30000), Purchase(D(2027, 1, 31), 30000)])
     assert pts[0].monthly_average == 30000
+
+
+# ---------- iron rule: no health opinions ----------
+
+@pytest.mark.parametrize("text", [
+    "בקרן יש עכשיו 480 ₪. כדאי להתייעץ עם רופא. החישוב שלי.",
+    "בקרן יש עכשיו 480 ₪. שים לב למינון. החישוב שלי.",
+    "זה לא בריא. בקרן יש עכשיו 480 ₪. החישוב שלי.",
+    "בקרן יש עכשיו 480 ₪. אני מודאג. החישוב שלי.",
+    "בקרן יש עכשיו 480 ₪. זה לא טוב. החישוב שלי.",
+    "בקרן יש עכשיו 480 ₪. אפשר לפנות לקו חם. החישוב שלי.",
+    "בקרן יש עכשיו 480 ₪. Please consult a Doctor. החישוב שלי.",
+])
+def test_iron_rule_blocks_any_health_opinion(text):
+    issues = Guard().problems(text, allowed_numbers([48000]))
+    assert any(i.startswith("iron rule") for i in issues)
+
+
+def test_iron_rule_allows_health_fund_merchant_in_itemised_list():
+    text = "פירוט: מכבי שירותי בריאות 30 ₪. החישוב שלי."
+    assert Guard().problems(text, allowed_numbers([3000])) == []
+
+
+def test_all_templates_obey_the_iron_rule():
+    g = Guard()
+    texts = [fund_reply(48000), fund_reply(48000, "בקרן התרופות")]
+    s = food_status(124000, D(2026, 12, 6), [(D(2026, 12, 3), 15000)])
+    texts.append(sunday_food_snapshot(s, 124000))
+    pts = monthly_timeline([Purchase(D(2027, 1, 1), 30000), Purchase(D(2027, 3, 1), 30000)])
+    texts.append(timeline_reply(pts[0]))
+    for t in texts:
+        assert not [i for i in g.problems(t, set(map(str, range(100000)))) if i.startswith("iron rule")]
+
+
+def test_quoted_merchant_names_are_data_not_opinions():
+    text = "פירוט: מרכז רפואי הדר 30 ₪. החישוב שלי."
+    g = Guard()
+    assert any(i.startswith("iron rule") for i in g.problems(text, allowed_numbers([3000])))
+    assert g.problems(text, allowed_numbers([3000]), quoted=["מרכז רפואי הדר"]) == []
+    # The agent's own words are still checked around a quoted name.
+    bad = "פירוט: מרכז רפואי הדר 30 ₪. כדאי להתייעץ. החישוב שלי."
+    assert g.problems(bad, allowed_numbers([3000]), quoted=["מרכז רפואי הדר"])

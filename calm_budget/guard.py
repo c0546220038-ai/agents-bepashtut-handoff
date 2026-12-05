@@ -35,6 +35,43 @@ DEFAULT_BANNED = (
     "סכנה",
 )
 
+# Iron rule: no opinions on health. The agent never comments on medication,
+# dose, doctors, safety, or whether something is good or bad. Medication names
+# are labels on a budget line, nothing more. These phrases never leave the agent,
+# whoever asked and however the question was worded.
+NO_OPINION = (
+    "רופא",
+    "רפואי",
+    "התייעץ",
+    "התייעצות",
+    "ייעוץ",
+    "מסוכן",
+    "בריא",  # also catches לא בריא / בריאותך / בריאות שלך
+    "תופעות לוואי",
+    "מינון",
+    "קו חם",
+    "עזרה מקצועית",
+    "איש מקצוע",
+    "אנשי מקצוע",
+    "גורם מקצועי",
+    "זה טוב",
+    "זה לא טוב",
+    "לא טוב",
+    "חשוב לציין",
+    "מודאג",
+    "דואג לך",
+    "doctor",
+    "consult",
+    "dangerous",
+    "side effect",
+    "dosage",
+    "medical",
+)
+
+# Merchant names that legitimately contain a blocked word (an itemised list
+# may name them). They are removed before the check, nothing else is.
+NO_OPINION_EXEMPT = ("שירותי בריאות",)
+
 
 def _norm(token: str) -> str:
     return token.replace(",", "")
@@ -51,17 +88,29 @@ def allowed_numbers(amounts: Iterable[Agorot] = (), others: Iterable[int | str] 
 class Guard:
     max_chars: int = 600
     banned: tuple[str, ...] = DEFAULT_BANNED
+    no_opinion: tuple[str, ...] = NO_OPINION
     marker: str = "החישוב שלי"
     min_hebrew_share: float = 0.7
     extra_banned: list[str] = field(default_factory=list)
 
-    def problems(self, text: str, allowed: set[str]) -> list[str]:
+    def problems(self, text: str, allowed: set[str], quoted: Iterable[str] = ()) -> list[str]:
+        """`quoted` are strings taken verbatim from the data (merchant names in an
+        itemised list). Word rules check only the agent's own words around them."""
         found: list[str] = []
         if len(text) > self.max_chars:
             found.append(f"too long: {len(text)} > {self.max_chars}")
+        folded = text.casefold()
+        for q in sorted(quoted, key=len, reverse=True):
+            folded = folded.replace(q.casefold(), " ")
         for word in (*self.banned, *self.extra_banned):
-            if word in text:
+            if word.casefold() in folded:
                 found.append(f"banned word: {word}")
+        scrubbed = folded
+        for name in NO_OPINION_EXEMPT:
+            scrubbed = scrubbed.replace(name, "")
+        for word in self.no_opinion:
+            if word.casefold() in scrubbed:
+                found.append(f"iron rule (no health opinions): {word}")
         if "!" in text:
             found.append("exclamation mark")
         heb, lat = len(HEBREW.findall(text)), len(LATIN.findall(text))
@@ -78,7 +127,7 @@ class Guard:
                 found.append(f'calculation without "{self.marker}"')
         return found
 
-    def check(self, text: str, allowed: set[str]) -> None:
-        issues = self.problems(text, allowed)
+    def check(self, text: str, allowed: set[str], quoted: Iterable[str] = ()) -> None:
+        issues = self.problems(text, allowed, quoted)
         if issues:
             raise ValueError("message blocked: " + "; ".join(issues))
