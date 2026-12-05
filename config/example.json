@@ -1,0 +1,20 @@
+{
+  "_comment": "Example with made-up numbers. Copy to config/budget.local.json (git-ignored) and fill in real values. The real source of truth is the Drive sheet.",
+  "plan": {
+    "income": "5,000",
+    "fixed": "3,000",
+    "food_home": "1,200",
+    "savings": "0",
+    "variable": "800"
+  },
+  "funds": [
+    {"name": "בקרן", "monthly_deposit": "300", "start": "2026-12"}
+  ],
+  "timeline": {"basis": "previous", "days_per_month": "30.4375"},
+  "schedule": {
+    "timezone": "Asia/Jerusalem",
+    "food_snapshot": "SUN 09:00",
+    "month_opening": "DAY1 09:00",
+    "light_check": "to be chosen"
+  }
+}

@@ -1,0 +1,12 @@
+# Personal data never enters this public repository.
+config/*.local.json
+config/local/
+data/
+secrets/
+*.env
+.env*
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
