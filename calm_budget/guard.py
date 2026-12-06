@@ -13,6 +13,7 @@ A message that fails is not sent; it goes back to be rewritten.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Iterable
 
@@ -73,6 +74,15 @@ NO_OPINION = (
 NO_OPINION_EXEMPT = ("שירותי בריאות",)
 
 
+def visible(text: str) -> str:
+    """NFKC, without invisible format characters (zero-width, bidi controls), so a
+    blocked word cannot hide behind one."""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", text) if unicodedata.category(ch) != "Cf")
+
+
+MIN_QUOTED = 3  # shorter quoted strings are ignored: "" would split every word
+
+
 def _norm(token: str) -> str:
     return token.replace(",", "")
 
@@ -100,9 +110,13 @@ class Guard:
         found: list[str] = []
         if len(text) > self.max_chars:
             found.append(f"too long: {len(text)} > {self.max_chars}")
+        if visible(text) != text:
+            found.append("invisible or non-normal characters")
+        text = visible(text)
         folded = text.casefold()
-        for q in sorted(quoted, key=len, reverse=True):
-            folded = folded.replace(q.casefold(), " ")
+        names = {visible(q).casefold().strip() for q in quoted}
+        for q in sorted((q for q in names if len(q) >= MIN_QUOTED), key=len, reverse=True):
+            folded = folded.replace(q, " ")
         for word in (*self.banned, *self.extra_banned):
             if word.casefold() in folded:
                 found.append(f"banned word: {word}")

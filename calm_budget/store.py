@@ -27,7 +27,8 @@ from .categorize import Transaction, from_scraper
 def _row_to_record(row: dict) -> dict:
     t = from_scraper(row, str(row.get("companyId", "")))
     return {
-        "uid": str(row.get("uniqueId") or row.get("hash") or ""),
+        # "#" is reserved for the copies merge_run numbers itself.
+        "uid": str(row.get("uniqueId") or row.get("hash") or "").replace("#", "_"),
         "date": t.date.isoformat(),
         "description": t.description,
         "amount": t.amount,
@@ -53,7 +54,12 @@ def save(path: Path, records: list[dict]) -> None:
 
 def merge_run(stored: list[dict], run_rows: Iterable[dict]) -> tuple[list[dict], int]:
     """Merge one moneyman run into the stored records. Returns (records, added)."""
-    run = [_row_to_record(r) for r in run_rows]
+    run = []
+    for r in run_rows:
+        try:
+            run.append(_row_to_record(r))
+        except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError):
+            continue  # a malformed row is skipped, never allowed to stop the merge
     covered = {(r["source"], r["account"]) for r in run}
     kept = [
         r for r in stored

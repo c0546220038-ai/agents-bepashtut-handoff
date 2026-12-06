@@ -317,3 +317,28 @@ def test_quoted_merchant_names_are_data_not_opinions():
     # The agent's own words are still checked around a quoted name.
     bad = "פירוט: מרכז רפואי הדר 30 ₪. כדאי להתייעץ. החישוב שלי."
     assert g.problems(bad, allowed_numbers([3000]), quoted=["מרכז רפואי הדר"])
+
+
+def test_empty_or_tiny_quoted_strings_do_not_open_the_guard():
+    g = Guard()
+    bad = "נשאר לך 30 ₪. כדאי להתייעץ עם רופא. החישוב שלי."
+    for q in ([""], [" "], ["ע"], ["", "רופא"][:1]):
+        assert any(i.startswith("iron rule") for i in g.problems(bad, allowed_numbers([3000]), quoted=q)), q
+
+
+def test_invisible_characters_cannot_hide_a_word():
+    g = Guard()
+    hidden = "נשאר לך 30 ₪. כדאי להת\u200bייעץ. בער\u200dך. החישוב שלי."
+    found = g.problems(hidden, allowed_numbers([3000]))
+    assert "invisible or non-normal characters" in found
+    assert any(i.startswith("iron rule") for i in found) and any("בערך" in i for i in found)
+    rlo = "נשאר לך 30 ₪.\u202e החישוב שלי."
+    assert "invisible or non-normal characters" in g.problems(rlo, allowed_numbers([3000]))
+
+
+def test_numbers_inside_names_and_refs_are_not_engine_numbers():
+    from calm_budget.agent import allowed_from_status
+    st = {"variable": {"left": "670"}, "question": {"ref": "a1b2c3d4e5f6", "description": "סניף 4321", "amount": "90", "date": "2026-12-07"}}
+    allowed = allowed_from_status(st)
+    assert {"670", "90"} <= allowed
+    assert "4321" not in allowed and "1" not in allowed and "2" not in allowed

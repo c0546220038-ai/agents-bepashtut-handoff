@@ -4,8 +4,9 @@
     python -m calm_budget --root PATH status [--today YYYY-MM-DD]
     python -m calm_budget --root PATH snapshot | month-open [--today ...]
     python -m calm_budget --root PATH withdraw AMOUNT [--item NAME] [--today ...]
-    python -m calm_budget --root PATH learn PATTERN CATEGORY [--source discount|max]
-    python -m calm_budget --root PATH check [--allow N ...] [--quoted TEXT ...] < message.txt
+    python -m calm_budget --root PATH learn-ref REF CATEGORY [--source discount|max]
+    python -m calm_budget --root PATH learn - CATEGORY [--source ...] < pattern.txt
+    python -m calm_budget --root PATH check [--allow N ...] [--quoted-ref REF ...] < message.txt
     python -m calm_budget --root PATH app [--today ...]
 
 `app` prints what the app's home screen shows: the status, plus the week's
@@ -14,6 +15,10 @@ message exactly as the engine words it.
 `check` exits 0 and prints OK when a free-form reply may be sent, or exits 1
 and lists what to rewrite. Numbers allowed: those in today's status, plus any
 --allow (meant for dates only).
+
+Merchant names never travel on a command line, where a name could become part
+of a command. They are named by REF (status.question.ref, or the app's answer),
+or read from a file on stdin (`learn -`).
 """
 
 from __future__ import annotations
@@ -42,8 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("status", "snapshot", "month-open", "app"):
         s = sub.add_parser(name); s.add_argument("--today")
     s = sub.add_parser("withdraw"); s.add_argument("amount"); s.add_argument("--item", default=""); s.add_argument("--today")
-    s = sub.add_parser("learn"); s.add_argument("pattern"); s.add_argument("category"); s.add_argument("--source")
-    s = sub.add_parser("check"); s.add_argument("--today"); s.add_argument("--allow", nargs="*", default=[]); s.add_argument("--quoted", nargs="*", default=[])
+    s = sub.add_parser("learn"); s.add_argument("pattern", choices=["-"]); s.add_argument("category"); s.add_argument("--source")
+    s = sub.add_parser("learn-ref"); s.add_argument("ref"); s.add_argument("category"); s.add_argument("--source")
+    s = sub.add_parser("check"); s.add_argument("--today"); s.add_argument("--allow", nargs="*", default=[])
+    s.add_argument("--quoted-ref", nargs="*", default=[])
     a = ap.parse_args(argv)
 
     if a.cmd == "ingest":
@@ -66,11 +73,14 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "withdraw":
         print(agent.withdraw(a.amount, _today(a.today), a.item))
     elif a.cmd == "learn":
-        print(agent.learn(a.pattern, a.category, a.source))
+        print(agent.learn(sys.stdin.read(), a.category, a.source))
+    elif a.cmd == "learn-ref":
+        print(agent.learn_ref(a.ref, a.category, a.source))
     elif a.cmd == "check":
         text = sys.stdin.read().strip()
         allowed = allowed_from_status(agent.status(_today(a.today))) | {x.replace(",", "") for x in a.allow}
-        problems = Guard().problems(text, allowed, a.quoted)
+        quoted = [agent.description_of(r) for r in a.quoted_ref]
+        problems = Guard().problems(text, allowed, quoted)
         if problems:
             print("\n".join(problems))
             return 1

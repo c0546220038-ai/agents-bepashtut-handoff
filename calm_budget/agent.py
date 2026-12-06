@@ -12,13 +12,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
 from . import store
 from .budget import BudgetPlan, variable_left
-from .categorize import Categorizer, Category, one_question, totals
+from .categorize import Categorizer, Category, one_question, totals, txn_ref
 from .food import daily_amount, food_status, week_for, weekly_plan
 from .fund import Fund, Withdrawal
 from .messages import (
@@ -135,7 +137,7 @@ class Agent:
             "health_fund_spent": n(sums[Category.HEALTH_FUND], False),
             "fund": {"name": self.fund_name, "balance": n(self.fund.balance(today), False)},
             "question": None if q is None else {
-                "date": q.txn.date.isoformat(), "description": q.txn.description,
+                "ref": txn_ref(q.txn), "date": q.txn.date.isoformat(), "description": q.txn.description,
                 "amount": n(q.txn.amount, False),
             },
         }
@@ -185,27 +187,60 @@ class Agent:
             lines.append(timeline_reply(pts[-1]))
         return "\n".join(lines)
 
+    def description_of(self, ref: str) -> str:
+        """The merchant name behind a reference from status.question or the app."""
+        if not REF.fullmatch(ref or ""):
+            raise ValueError("bad reference")
+        for t in store.to_transactions(self.records):
+            if txn_ref(t) == ref:
+                return t.description
+        raise ValueError("no transaction with this reference")
+
     def learn(self, pattern: str, category: str, source: str | None = None) -> str:
+        pattern = clean_pattern(pattern)
+        cat = Category(category)
+        if cat not in LEARNABLE:
+            raise ValueError(f"cannot learn category {category}")
+        if source not in (None, "discount", "max"):
+            raise ValueError("source must be discount or max")
         rules = _read(self.p.rules, [])
-        rules.insert(0, {"pattern": pattern, "category": Category(category).value, "source": source})
+        rules.insert(0, {"pattern": pattern, "category": cat.value, "source": source})
         _write(self.p.rules, rules)
-        names = {
-            "food_home": "אוכל ובית", "fixed": "קבועות", "health_fund": "קופת חולים",
-            "variable": "משתנות", "savings": "חיסכון", "income": "הכנסה", "card_bill": "חיוב כרטיס",
-        }
-        return f"נשמר: {pattern} = {names[Category(category).value]}"
+        return f"נשמר: {pattern} = {LEARNABLE[cat]}"
+
+    def learn_ref(self, ref: str, category: str, source: str | None = None) -> str:
+        return self.learn(self.description_of(ref), category, source)
+
+
+# What a person can teach. Income and the card bill are recognised by the engine only.
+LEARNABLE = {
+    Category.FOOD_HOME: "אוכל ובית", Category.FIXED: "קבועות", Category.HEALTH_FUND: "קופת חולים",
+    Category.VARIABLE: "משתנות", Category.SAVINGS: "חיסכון",
+}
+REF = re.compile(r"[0-9a-f]{12}")
+
+
+def clean_pattern(pattern: str) -> str:
+    """A learned pattern is a plain label: no control or invisible characters, 2 to 80 long."""
+    text = "".join(ch for ch in unicodedata.normalize("NFKC", pattern) if not unicodedata.category(ch).startswith("C"))
+    text = " ".join(text.split())
+    if not 2 <= len(text) <= 80:
+        raise ValueError("pattern must be 2 to 80 characters")
+    return text
 
 
 def allowed_from_status(status: dict) -> set[str]:
-    """Every number token that appears in a status, for checking free-form replies."""
+    """Every number token the engine produced in a status, for checking free-form
+    replies. Merchant names and references are data, not engine numbers: skipped."""
     from .guard import NUMBER, _norm
 
     out: set[str] = set()
 
     def walk(v):
         if isinstance(v, dict):
-            for x in v.values():
-                walk(x)
+            for k, x in v.items():
+                if k not in ("description", "ref"):
+                    walk(x)
         elif isinstance(v, (str, int)) and not isinstance(v, bool):
             for t in NUMBER.findall(str(v)):
                 t = _norm(t)

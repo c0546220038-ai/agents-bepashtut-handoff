@@ -44,6 +44,18 @@ def test_pending_is_replaced_by_the_next_run():
     assert [r["status"] for r in recs] == ["completed"]
 
 
+def test_hash_in_a_bank_id_cannot_collide_with_our_copies():
+    recs, _ = merge_run([], [row("2026-12-02", "קפה", -12, uid="a"), row("2026-12-02", "קפה", -12, uid="a")])
+    recs, added = merge_run(recs, [row("2026-12-02", "תה", -9, uid="a#2")])  # a different purchase
+    assert added == 1 and len(recs) == 3 and "a_2" in {r["uid"] for r in recs}
+
+
+def test_a_malformed_row_is_skipped_not_fatal():
+    bad = [{"date": "yesterday"}, {"chargedAmount": "x"}, "text", None, row("2026-12-02", "שופרסל", -10)]
+    recs, added = merge_run([], bad)
+    assert added == 1 and recs[0]["description"] == "שופרסל"
+
+
 def test_pending_of_an_account_not_scraped_this_run_is_kept():
     recs, _ = merge_run([], [row("2026-12-05", "x", -1, status="pending", company="discount")])
     recs, _ = merge_run(recs, [row("2026-12-05", "y", -2, company="max")])
@@ -100,9 +112,41 @@ def test_unknown_merchant_holds_back_variable_and_asks(root):
     st = json.loads(run(root, "status", "--today", "2026-12-07").stdout)
     assert st["variable"]["left"] is None
     assert st["question"]["description"] == "חנות כלשהי"
-    assert run(root, "learn", "חנות כלשהי", "variable").stdout.strip() == "נשמר: חנות כלשהי = משתנות"
+    ref = st["question"]["ref"]
+    assert len(ref) == 12 and set(ref) <= set("0123456789abcdef")
+    assert run(root, "learn-ref", ref, "variable").stdout.strip() == "נשמר: חנות כלשהי = משתנות"
     st = json.loads(run(root, "status", "--today", "2026-12-07").stdout)
     assert st["variable"]["left"] == "670"
+
+
+def test_merchant_name_never_becomes_a_command(root):
+    # A hostile merchant name, as a bank could deliver it. The agent passes only the
+    # reference; nothing in the name is ever run, and the rule stores the name as text.
+    name = 'x"; touch pwned; echo "$(touch pwned)`touch pwned`'
+    out = root / "mm3"
+    out.mkdir()
+    (out / "2026-12-07T07_05_00.000Z.json").write_text(json.dumps([row("2026-12-07", name, -90)], ensure_ascii=False))
+    run(root, "ingest", str(out))
+    st = json.loads(run(root, "status", "--today", "2026-12-07").stdout)
+    ref = st["question"]["ref"]
+    msg = f"שאלה אחת: {name}, 7/12, 90 ₪. זה אוכל ובית, קבועות או משתנות? החישוב שלי."
+    assert run(root, "check", "--today", "2026-12-07", "--quoted-ref", ref, "--allow", "7", "12", stdin=msg).returncode in (0, 1)
+    assert run(root, "learn-ref", ref, "variable").returncode == 0
+    assert not (root / "pwned").exists() and not (Path.cwd() / "pwned").exists()
+    rules = json.loads((root / "state" / "rules.json").read_text(encoding="utf-8"))
+    assert rules[0]["pattern"] == name
+
+
+def test_learn_refuses_bad_input(root):
+    assert run(root, "learn-ref", "../../etc", "variable").returncode != 0
+    assert run(root, "learn-ref", "0" * 12, "variable").returncode != 0  # no such transaction
+    for cat in ("card_bill", "income"):
+        assert run(root, "learn", "-", cat, stdin="שופרסל").returncode != 0
+    assert run(root, "learn", "-", "variable", stdin="x").returncode != 0  # too short to be a label
+    assert run(root, "learn", "-", "variable", "--source", "evil", stdin="שופרסל").returncode != 0
+    assert run(root, "learn", "שופרסל", "variable").returncode != 0  # names never on the command line
+    ok = run(root, "learn", "-", "food_home", stdin="  סופר\u200b  השכונה\n")
+    assert ok.returncode == 0 and ok.stdout.strip() == "נשמר: סופר השכונה = אוכל ובית"
 
 
 def test_withdraw_then_timeline(root):
@@ -153,7 +197,7 @@ def test_login_pause_adds_one_calm_line(root):
     (root / "state" / "scrape.json").write_text('{"result": "login", "at": "2026-12-06T04:05+00:00"}')
     out = run(root, "snapshot", "--today", "2026-12-06").stdout.strip()
     assert out.splitlines()[0] == "אפשר להוציא השבוע על אוכל ובית: 330 ₪"
-    assert out.endswith("החיבור לבנק מושהה. כשהסיסמה בכספת תתעדכן, הוא ימשיך לבד.")
+    assert out.endswith("החיבור לבנק מושהה, כדי שהחשבון לא יינעל. אחרי עדכון הסיסמה במאגר הבנק והפעלה אחת, הוא ימשיך.")
     assert json.loads(run(root, "status", "--today", "2026-12-06").stdout)["connection"] == "login"
 
 
@@ -166,7 +210,7 @@ def test_setup_line_before_any_data(tmp_path):
     }), encoding="utf-8")
     (tmp_path / "state" / "scrape.json").write_text('{"result": "setup"}')
     out = run(tmp_path, "month-open", "--today", "2027-01-01").stdout.strip()
-    assert out.endswith("החישוב שלי.\nהחיבור לבנק מחכה לפרטים בכספת.")
+    assert out.endswith("החישוב שלי.\nהחיבור לבנק מחכה לפרטי הכניסה במאגר הבנק.")
 
 
 def test_ok_or_unknown_results_add_nothing(root):

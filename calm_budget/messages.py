@@ -129,11 +129,11 @@ def freshness_line(data_until: dt.date | None, today: dt.date) -> str:
 
 
 CONNECTION_LINES = {
-    # The bank fetch paused itself after a login error. It resumes on its own
-    # once the password in the vault changes, so nothing here asks for action.
-    "login": "החיבור לבנק מושהה. כשהסיסמה בכספת תתעדכן, הוא ימשיך לבד.",
-    # The vault holds no complete set of details yet.
-    "setup": "החיבור לבנק מחכה לפרטים בכספת.",
+    # The bank fetch paused itself after a login error, so the account is never
+    # locked. It resumes after the password secret is updated and one manual run.
+    "login": "החיבור לבנק מושהה, כדי שהחשבון לא יינעל. אחרי עדכון הסיסמה במאגר הבנק והפעלה אחת, הוא ימשיך.",
+    # The bank repository's secrets hold no complete set of login details yet.
+    "setup": "החיבור לבנק מחכה לפרטי הכניסה במאגר הבנק.",
 }
 
 

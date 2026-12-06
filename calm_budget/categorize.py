@@ -14,6 +14,8 @@ Key rules:
 
 from __future__ import annotations
 
+import hashlib
+
 import datetime as dt
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
@@ -112,6 +114,13 @@ def totals(items: Iterable[Categorized]) -> dict[Category, Agorot]:
         out[c.category] += c.txn.amount
     out[Category.CARD_BILL] = 0  # never counted
     return out
+
+
+def txn_ref(t: Transaction) -> str:
+    """A short, stable reference to one transaction. The agent and the app pass
+    this, never the merchant's name, so a name can never become part of a command."""
+    key = "|".join((t.date.isoformat(), t.source, str(t.amount), t.description, t.identifier or ""))
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
 def one_question(items: Iterable[Categorized]) -> Categorized | None:
